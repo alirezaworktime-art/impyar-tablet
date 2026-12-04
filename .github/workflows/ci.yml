@@ -1,5 +1,5 @@
-# CI on every push and pull request: app checks and leak check. The tablet app is not part of the server build, so it has no
-# deploy here; building and signing the APK is a later step (needs a permanent signing key in an Environment secret).
+# CI on every push and pull request: app checks (with impyar-frontend of the same branch next to it, so the bridge cross-check
+# runs) and leak check — like yazd, where the tablet is checked together with the other repos. The APK is built only by android.yml.
 name: CI
 on: [push, pull_request, workflow_dispatch]
 permissions:
@@ -9,7 +9,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { path: impyar-tablet, fetch-depth: 0 }          # the leak check reads the whole history
+      - name: Same branch of impyar-frontend
+        id: fe
+        env: { B: '${{ github.head_ref || github.ref_name }}' }   # through env, never pasted into the script (branch names are input)
+        run: |
+          git ls-remote --exit-code --heads https://github.com/${{ github.repository_owner }}/impyar-frontend "refs/heads/$B" >/dev/null && echo "ref=$B" >> $GITHUB_OUTPUT || echo "ref=main" >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        with: { repository: '${{ github.repository_owner }}/impyar-frontend', ref: '${{ steps.fe.outputs.ref }}', path: impyar-frontend }
       - uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      - run: npm test
-      - run: npm run -s leak-check
+        with: { node-version: '26' }
+      - name: App checks (bridge cross-check must run) and leak check
+        working-directory: impyar-tablet
+        env: { IMPYAR_FRONTEND: '${{ github.workspace }}/impyar-frontend' }
+        run: |
+          set -o pipefail
+          npm test | tee "$RUNNER_TEMP/check.log"
+          grep -q 'every bridge call of impyar-frontend exists here' "$RUNNER_TEMP/check.log" || { echo "bridge cross-check did not run"; exit 1; }
+          npm run -s leak-check

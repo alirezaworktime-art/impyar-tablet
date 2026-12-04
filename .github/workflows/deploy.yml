@@ -1,0 +1,43 @@
+# A push to dev / staging / demo / production here runs the deploy defined once in impyar-backend (its workflow from the SAME
+# branch) — like yazd-tablet's staging-deploy / production-deploy. The site build does not include this repo (the APK is built
+# by android.yml), so a push here rebuilds the same site file: the server sees the same md5 and changes nothing. It keeps the
+# three repos moving through the branches together, as in yazd.
+# A reusable workflow is resolved when the run starts: push impyar-backend's branch (with its deploy.yml) BEFORE this repo's.
+# Needs, in this repo's Environment named like the branch: secrets SSH_KEY, SSH_HOST, SSH_PORT, KNOWN_HOSTS; variable URL_HOST
+# (+ ENABLED for demo / production).
+name: Deploy
+on:
+  push:
+    branches: [dev, staging, demo, production]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'deploy | preflight | rollback-code | rollback-all'
+        type: choice
+        options: [deploy, preflight, rollback-code, rollback-all]
+        default: deploy
+      confirm:
+        description: 'for rollback-all type ROLLBACK'
+        type: string
+        default: ''
+jobs:
+  dev:
+    if: ${{ github.ref_name == 'dev' }}
+    uses: alirezaworktime-art/impyar-backend/.github/workflows/deploy.yml@dev
+    with: { action: '${{ inputs.action }}', confirm: '${{ inputs.confirm }}' }
+    secrets: inherit
+  staging:
+    if: ${{ github.ref_name == 'staging' }}
+    uses: alirezaworktime-art/impyar-backend/.github/workflows/deploy.yml@staging
+    with: { action: '${{ inputs.action }}', confirm: '${{ inputs.confirm }}' }
+    secrets: inherit
+  demo:
+    if: ${{ github.ref_name == 'demo' }}
+    uses: alirezaworktime-art/impyar-backend/.github/workflows/deploy.yml@demo
+    with: { action: '${{ inputs.action }}', confirm: '${{ inputs.confirm }}' }
+    secrets: inherit
+  production:
+    if: ${{ github.ref_name == 'production' }}
+    uses: alirezaworktime-art/impyar-backend/.github/workflows/deploy.yml@production
+    with: { action: '${{ inputs.action }}', confirm: '${{ inputs.confirm }}' }
+    secrets: inherit

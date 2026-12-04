@@ -1,0 +1,91 @@
+# Builds the Android app (thin WebView shell around an IMPYar site) and publishes it as a GitHub release — like yazd-tablet's
+# android.yml, with two differences: the APK is signed with ONE permanent key (so a new version installs over the old one;
+# yazd uses a throw-away debug key), and nothing is committed to the repo (the site does not serve the APK).
+# Run it from the Actions tab (Run workflow) on main. Inputs: version name, and the site the app opens (default staging).
+# Needs, in this repo's Environment 'android' (limited to branch main): secrets ANDROID_KEYSTORE (the .jks file, base64),
+# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. The owner makes the key once and sets them (docs in
+# impyar-backend docs/DEPLOY.md); losing the key means clinics must uninstall before the next version.
+name: Android app
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version name (e.g. 1.0)'
+        required: true
+        default: '1.0'
+      home:
+        description: 'Site the app opens (https, on impyar.ir, ending with /)'
+        required: true
+        default: 'https://staging.impyar.ir/'
+permissions:
+  contents: write          # only for the release
+concurrency:
+  group: android-app
+  cancel-in-progress: false
+jobs:
+  build:
+    environment: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check inputs
+        env: { VER: '${{ inputs.version }}', HOME_URL: '${{ inputs.home }}', BR: '${{ github.ref_name }}' }   # through env: inputs are text
+        run: |
+          [ "$BR" = main ] || { echo "run it on main"; exit 1; }
+          [[ "$VER" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "version must look like 1.0 or 1.0.1"; exit 1; }
+          [[ "$HOME_URL" =~ ^https://([a-z0-9-]+\.)*impyar\.ir/$ ]] || { echo "home must be https://<name>.impyar.ir/"; exit 1; }
+          echo "version $VER, opens $HOME_URL"
+      - uses: actions/checkout@v4
+        with: { path: impyar-tablet, fetch-depth: 0 }
+      - uses: actions/checkout@v4                  # main of impyar-frontend next to it: the bridge cross-check must run
+        with: { repository: '${{ github.repository_owner }}/impyar-frontend', ref: main, path: impyar-frontend }
+      - uses: actions/setup-node@v4
+        with: { node-version: '26' }
+      - name: App checks (bridge cross-check must run) and leak check
+        working-directory: impyar-tablet
+        env: { IMPYAR_FRONTEND: '${{ github.workspace }}/impyar-frontend' }
+        run: |
+          set -o pipefail
+          npm test | tee "$RUNNER_TEMP/check.log"
+          grep -q 'every bridge call of impyar-frontend exists here' "$RUNNER_TEMP/check.log" || { echo "bridge cross-check did not run"; exit 1; }
+          npm run -s leak-check
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build signed APK
+        working-directory: impyar-tablet
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE }}
+          IMPYAR_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          IMPYAR_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          IMPYAR_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VER: ${{ inputs.version }}
+          HOME_URL: ${{ inputs.home }}
+          RUN: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          [ -n "$KS_B64" ] && [ -n "$IMPYAR_KEYSTORE_PASSWORD" ] && [ -n "$IMPYAR_KEY_ALIAS" ] && [ -n "$IMPYAR_KEY_PASSWORD" ] || { echo "signing secrets missing in Environment 'android'"; exit 1; }
+          export IMPYAR_KEYSTORE="$RUNNER_TEMP/impyar.jks"
+          printf '%s' "$KS_B64" | base64 -d > "$IMPYAR_KEYSTORE"
+          gradle -p android --no-daemon assembleRelease -PversionCode="$RUN" -PversionName="$VER" -PimpyarHome="$HOME_URL"
+          A=android/app/build/outputs/apk/release/app-release.apk
+          [ -f "$A" ] || { echo "no signed APK (app-release.apk) was built"; exit 1; }
+          AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$AS" verify "$A" || { echo "APK signature does not verify"; exit 1; }
+          echo "signing certificate (public): $("$AS" verify --print-certs "$A" | grep -m1 'SHA-256' | sed 's/.*: //')"
+          mkdir -p dist && cp "$A" "dist/impyar-$VER.apk"
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/impyar.jks"
+      - name: Publish release
+        working-directory: impyar-tablet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ inputs.version }}
+          HOME_URL: ${{ inputs.home }}
+          RUN: ${{ github.run_number }}
+        run: |
+          TAG="app-v$VER-$RUN"
+          gh release create "$TAG" "dist/impyar-$VER.apk" --target "$GITHUB_SHA" --title "IMPYar Android $VER ($RUN)" \
+            --notes "اپ اندروید IMPYar نسخه‌ی $VER (ساخت $RUN). سایت: $HOME_URL. فایل impyar-$VER.apk را دانلود و نصب کنید." --latest

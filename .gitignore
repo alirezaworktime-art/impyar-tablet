@@ -6,3 +6,12 @@ local.properties
 *.jks
 *.keystore
 .env
+# keys and local settings (owner, 2026-12-04: keys live in the repo folder, never in git)
+.env.*
+!.env.example
+deploy/.env
+deploy/keys/
+*.pem
+*.key
+keystore.properties
+*.p12
