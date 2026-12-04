@@ -9,3 +9,7 @@
 ## How to work
 Branch → edit `android/` → `npm test` → `npm run leak-check` → Actions build → install on a test tablet → release.
 A change to the bridge (`saveFile` or a new method) must match impyar-frontend; `npm test` cross-checks it when both repos sit side by side.
+
+## Deploy
+The deploy plan (branches main → dev → staging → demo / production, targets, GitHub environments, secret and variable names) is the
+"Deploy plan" section of impyar-backend `HOT-CO.md`; that file wins. Workflows: `.github/workflows/`. No address, port or key in this repo.
