@@ -1,0 +1,15 @@
+# CI on every push and pull request: app checks and leak check. The tablet app is not part of the server build, so it has no
+# deploy here; building and signing the APK is a later step (needs a permanent signing key in an Environment secret).
+name: CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm test
+      - run: npm run -s leak-check
