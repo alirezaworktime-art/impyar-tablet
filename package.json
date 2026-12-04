@@ -1,0 +1,11 @@
+{
+  "name": "impyar-tablet",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "IMPYar (commercial clinic treatment-plan product) — Android app for clinic tablets and phones (WebView shell)",
+  "scripts": {
+    "test": "node tools/check.mjs",
+    "leak-check": "node tools/leak-check.mjs"
+  }
+}
