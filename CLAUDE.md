@@ -13,3 +13,7 @@ A change to the bridge (`saveFile` or a new method) must match impyar-frontend; 
 ## Deploy
 The deploy plan (branches main → dev → staging → demo / production, targets, GitHub environments, secret and variable names) is the
 "Deploy plan" section of impyar-backend `HOT-CO.md`; that file wins. Workflows: `.github/workflows/`. No address, port or key in this repo.
+
+## Refactor
+After the first successful deploy: first phase J of hotco-refactorer across all three repos (same branch name, combined golden and md5),
+then a separate refactor session per repo. Details: impyar-backend `HOT-CO.md` (that file wins).
